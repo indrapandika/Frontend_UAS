@@ -11,13 +11,27 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  // Helper untuk membaca nama role (antisipasi format relasi object atau string dari Laravel)
+  // Helper membaca role sesuai RoleSeeder (1: Administrator, 2: Organizer, 3: Participant)
   const getUserRole = (userData) => {
     if (!userData) return null;
-    if (typeof userData.role === 'string') return userData.role.toLowerCase();
-    if (userData.role?.name) return userData.role.name.toLowerCase();
-    if (userData.role_id === 1) return 'admin';
-    if (userData.role_id === 2) return 'organizer';
+
+    const rawRoleName =
+      typeof userData.role === 'string'
+        ? userData.role
+        : userData.role?.role_name || userData.role?.name;
+
+    if (rawRoleName) {
+      const normalized = rawRoleName.toLowerCase();
+      if (normalized === 'administrator' || normalized === 'admin') return 'admin';
+      if (normalized === 'organizer') return 'organizer';
+      if (normalized === 'participant') return 'participant';
+    }
+
+    const roleId = Number(userData.role_id);
+    if (roleId === 1) return 'admin';
+    if (roleId === 2) return 'organizer';
+    if (roleId === 3) return 'participant';
+
     return 'participant';
   };
 
@@ -27,12 +41,17 @@ export function AuthProvider({ children }) {
       const savedUser = localStorage.getItem('user');
 
       if (token) {
-        if (savedUser) {
-          setUser(JSON.parse(savedUser));
+        if (savedUser && savedUser !== 'undefined') {
+          try {
+            setUser(JSON.parse(savedUser));
+          } catch {
+            localStorage.removeItem('user');
+          }
         }
         try {
-          const res = await api.get('/user');
-          const userData = res.data.data || res.data;
+          // Disesuaikan dengan routes/api.php backend Arya (/profile)
+          const res = await api.get('/profile');
+          const userData = res.data.data || res.data.user || res.data;
           setUser(userData);
           localStorage.setItem('user', JSON.stringify(userData));
         } catch (error) {
@@ -47,12 +66,31 @@ export function AuthProvider({ children }) {
     checkAuth();
   }, []);
 
-  const login = async (email, password) => {
-    const res = await api.post('/login', { email, password });
+  const login = async (email, password, captchaToken) => {
+    
+    // 1. Kirim kredensial ke POST /api/login untuk mendapatkan token
+    // const res = await api.post('/login', { email, password });
+    const res = await api.post('/login', {
+      email,
+      password,
+      captcha_token: captchaToken,
+    });
     const token = res.data.token || res.data.access_token || res.data.data?.token;
-    const userData = res.data.user || res.data.data?.user || res.data.data;
 
+    if (!token) {
+      throw new Error('Token autentikasi tidak ditemukan pada respons server.');
+    }
+
+    // Simpan token lebih dulu agar Axios interceptor otomatis menyertakan Bearer token
     localStorage.setItem('token', token);
+
+    // 2. Ambil data user dari GET /api/profile karena POST /login hanya mengembalikan token
+    let userData = res.data.user || res.data.data?.user;
+    if (!userData) {
+      const profileRes = await api.get('/profile');
+      userData = profileRes.data.data || profileRes.data.user || profileRes.data;
+    }
+
     localStorage.setItem('user', JSON.stringify(userData));
     setUser(userData);
 

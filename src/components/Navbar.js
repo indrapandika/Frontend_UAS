@@ -25,7 +25,7 @@ export default function Navbar() {
             <Calendar className="w-5 h-5" />
           </div>
           <span className="font-bold text-lg tracking-tight bg-gradient-to-r from-white to-slate-300 bg-clip-text text-transparent">
-            EMS Kampus
+            EventHub
           </span>
         </Link>
 

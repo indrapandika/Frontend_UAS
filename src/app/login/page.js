@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Ticket, ShieldCheck } from 'lucide-react';
+
+import ReCAPTCHA from 'react-google-recaptcha';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -15,16 +17,39 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async (e) => {
+  // Di dalam komponen:
+const recaptchaRef = useRef(null);
+const [captchaToken, setCaptchaToken] = useState('');
+
+ const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    // Cek CAPTCHA dulu SEBELUM setIsSubmitting(true) agar tombol tidak macet
+    if (!captchaToken) {
+      const msg = 'Silakan centang verifikasi CAPTCHA terlebih dahulu.';
+      setError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      await login(email, password);
+      await login(email, password, captchaToken);
       showToast('Selamat datang kembali! Login berhasil.', 'success');
     } catch (err) {
-      const msg = err.response?.data?.message || 'Login gagal. Periksa kembali email dan password Anda.';
+      console.error('Detail Login Error:', err); // Muncul di Inspect -> Console
+
+      // Wajib reset karena token reCAPTCHA hanya berlaku 1x pakai
+      recaptchaRef.current?.reset();
+      setCaptchaToken('');
+
+      const errors = err.response?.data?.errors;
+      const msg = errors
+        ? Object.values(errors)[0][0]
+        : err.response?.data?.message || err.message || 'Proses gagal. Silakan coba lagi.';
+
       setError(msg);
       showToast(msg, 'error');
     } finally {
@@ -99,6 +124,16 @@ export default function LoginPage() {
               <span>{isSubmitting ? 'Memverifikasi...' : 'Masuk Sekarang'}</span>
               {!isSubmitting && <ArrowRight className="w-4 h-4" />}
             </button>
+
+                        <div className="flex justify-center py-1">
+              <ReCAPTCHA
+                ref={recaptchaRef}
+                sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
+                theme="dark"
+                onChange={(token) => setCaptchaToken(token || '')}
+                onExpired={() => setCaptchaToken('')}
+              />
+            </div>
           </form>
 
           <p className="mt-8 text-center text-sm text-slate-400">

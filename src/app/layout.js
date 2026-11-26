@@ -3,9 +3,47 @@ import { AuthProvider } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
 import Navbar from '@/components/Navbar';
 
+// export const metadata = {
+//   title: 'EMS Kampus - Event Management System',
+//   description: 'Sistem Informasi Manajemen dan Pendaftaran Acara Terintegrasi',
+// };
+
 export const metadata = {
-  title: 'EMS Kampus - Event Management System',
-  description: 'Sistem Informasi Manajemen dan Pendaftaran Acara Terintegrasi',
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
+  title: {
+    default: 'EventHub — Platform Manajemen & Tiket Acara Kampus',
+    template: '%s | EventHub',
+  },
+  description:
+    'Temukan, daftar, dan kelola seminar, workshop, serta kompetisi kampus secara mudah dengan sistem tiket digital QR Code otomatis.',
+  keywords: [
+    'EventHub',
+    'event kampus',
+    'seminar nasional',
+    'workshop',
+    'tiket digital QR code',
+    'manajemen acara',
+  ],
+  authors: [{ name: 'Tim Pengembang EventHub' }],
+  openGraph: {
+    type: 'website',
+    locale: 'id_ID',
+    url: '/',
+    siteName: 'EventHub',
+    title: 'EventHub — Platform Manajemen & Tiket Acara Kampus',
+    description:
+      'Daftar seminar, workshop, dan kompetisi dalam hitungan detik. Dapatkan tiket digital QR Code tanpa antre manual.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'EventHub — Platform Manajemen & Tiket Acara Kampus',
+    description:
+      'Platform manajemen acara kampus dengan pendaftaran online dan tiket QR Code.',
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({ children }) {

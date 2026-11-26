@@ -191,6 +191,7 @@ export default function RegisterPage() {
             >
               {isSubmitting ? 'Mendaftarkan Akun...' : 'Buat Akun Sekarang'}
             </button>
+
           </form>
 
           <p className="mt-6 text-center text-sm text-slate-400">

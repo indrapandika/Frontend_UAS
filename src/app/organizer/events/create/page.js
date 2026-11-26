@@ -5,30 +5,27 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import api from '@/api/axios';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import { ArrowLeft } from 'lucide-react';
-
-const DUMMY_CATEGORIES = [
-  { id: 1, name: 'Seminar' },
-  { id: 2, name: 'Workshop' },
-  { id: 3, name: 'Kompetisi' },
-  { id: 4, name: 'Konferensi' },
-];
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
+import { ArrowLeft, Save, Upload, X } from 'lucide-react';
 
 export default function CreateEventPage() {
   const router = useRouter();
-  const [categories, setCategories] = useState(DUMMY_CATEGORIES);
+  const { user } = useAuth();
+  const { showToast } = useToast();
+
+  const [categories, setCategories] = useState([]);
+  const [posterFile, setPosterFile] = useState(null);
+  const [posterPreview, setPosterPreview] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const [formData, setFormData] = useState({
     title: '',
-    description: '',
-    category_id: '1',
-    location: '',
-    date: '',
-    registration_deadline: '',
+    category_id: '',
+    event_datetime: '',
     quota: '100',
-    status: 'Published',
+    status: 'published',
   });
 
   useEffect(() => {
@@ -38,41 +35,94 @@ export default function CreateEventPage() {
         const data = res.data.data || res.data;
         if (Array.isArray(data) && data.length > 0) {
           setCategories(data);
-          setFormData((prev) => ({ ...prev, category_id: String(data[0].id) }));
+          setFormData((prev) => ({ ...prev, category_id: String(data[0].category_id) }));
         }
       } catch (err) {
-        // Tetap gunakan DUMMY_CATEGORIES jika API belum siap
+        showToast('Gagal memuat daftar kategori dari server.', 'error');
       }
     };
 
     fetchCategories();
-  }, []);
+  }, [showToast]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const validTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
+    if (!validTypes.includes(file.type)) {
+      showToast('Format file harus JPG, PNG, atau WEBP.', 'error');
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Ukuran poster maksimal 2 MB.', 'error');
+      return;
+    }
+
+    setPosterFile(file);
+    setPosterPreview(URL.createObjectURL(file));
+  };
+
+  const clearPoster = () => {
+    setPosterFile(null);
+    setPosterPreview('');
+  };
+
+  const formatDateTimeForLaravel = (value) => {
+    if (!value) return '';
+    const replaced = value.replace('T', ' ');
+    return replaced.length === 16 ? `${replaced}:00` : replaced;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (!user?.user_id) {
+      setError('Sesi organizer tidak ditemukan. Silakan login ulang.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      await api.post('/events', {
-        ...formData,
-        category_id: Number(formData.category_id),
-        quota: Number(formData.quota),
+      const payload = new FormData();
+      payload.append('organizer_id', String(user.user_id));
+      payload.append('category_id', String(formData.category_id));
+      payload.append('title', formData.title);
+      payload.append('event_datetime', formatDateTimeForLaravel(formData.event_datetime));
+      payload.append('quota', String(formData.quota));
+      payload.append('status', formData.status);
+
+      if (posterFile) {
+        payload.append('poster', posterFile);
+      }
+
+      await api.post('/events', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
+
+      showToast('Acara baru beserta poster berhasil disimpan!', 'success');
       router.push('/organizer/events');
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal menyimpan acara. Pastikan server API aktif dan data valid.');
+      const errors = err.response?.data?.errors;
+      const msg = errors
+        ? Object.values(errors)[0][0]
+        : err.response?.data?.message || 'Gagal menyimpan acara. Periksa kembali isian form.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <ProtectedRoute allowedRoles={['organizer']}>
+    <ProtectedRoute allowedRoles={['organizer', 'admin']}>
       <div className="max-w-2xl mx-auto">
         <Link
           href="/organizer/events"
@@ -82,29 +132,71 @@ export default function CreateEventPage() {
           <span>Kembali ke Daftar Acara</span>
         </Link>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-8">
-          <h1 className="text-2xl font-bold text-white mb-2">Buat Acara Baru</h1>
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-8 shadow-xl">
+          <h1 className="text-2xl font-bold text-white mb-1">Buat Acara Baru</h1>
           <p className="text-slate-400 text-sm mb-6">
-            Lengkapi detail informasi penyelenggaraan acara Anda.
+            Lengkapi detail jadwal, kategori, kuota, dan unggah poster acara Anda.
           </p>
 
           {error && (
-            <div className="mb-5 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+            <div className="mb-5 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Upload Poster Acara */}
+            <div>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                Poster / Banner Acara (Opsional, maks 2 MB)
+              </label>
+
+              {posterPreview ? (
+                <div className="relative w-full max-w-[260px] mx-auto aspect-[210/297] rounded-xl overflow-hidden border border-slate-700 bg-slate-950">
+                  <img
+                  src={posterPreview}
+                  alt="Pratinjau Poster A4"
+                  className="w-full h-full object-cover"
+                  />
+                  <button
+                  type="button"
+                  onClick={clearPoster} // gunakan handleRemovePoster di halaman edit
+                  className="absolute top-3 right-3 p-1.5 rounded-lg bg-slate-950/80 hover:bg-red-600 text-white transition-colors cursor-pointer"
+                  title="Hapus poster"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl bg-slate-950/70 cursor-pointer transition-colors">
+                  <Upload className="w-7 h-7 text-blue-400 mb-2" />
+                  <span className="text-sm text-slate-300 font-medium">
+                    Klik untuk unggah poster acara
+                  </span>
+                 <span className="text-xs text-slate-500 mt-1">
+                    JPG, PNG, atau WEBP • Rasio A4 Portrait (210 × 297 mm), maks 2 MB
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+
             <div>
               <label className="block text-sm font-medium text-slate-300 mb-1">Nama Acara</label>
               <input
                 type="text"
                 name="title"
+                maxLength={100}
                 required
                 value={formData.title}
                 onChange={handleChange}
                 placeholder="Contoh: Seminar Nasional Teknologi Web"
-                className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
               />
             </div>
 
@@ -113,20 +205,27 @@ export default function CreateEventPage() {
                 <label className="block text-sm font-medium text-slate-300 mb-1">Kategori</label>
                 <select
                   name="category_id"
+                  required
                   value={formData.category_id}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
                 >
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
+                  {categories.length === 0 ? (
+                    <option value="">Memuat kategori...</option>
+                  ) : (
+                    categories.map((cat) => (
+                      <option key={cat.category_id} value={cat.category_id}>
+                        {cat.category_name}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-300 mb-1">Kapasitas Peserta</label>
+                <label className="block text-sm font-medium text-slate-300 mb-1">
+                  Kapasitas Peserta (Kuota)
+                </label>
                 <input
                   type="number"
                   name="quota"
@@ -134,22 +233,9 @@ export default function CreateEventPage() {
                   required
                   value={formData.quota}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Lokasi Acara</label>
-              <input
-                type="text"
-                name="location"
-                required
-                value={formData.location}
-                onChange={handleChange}
-                placeholder="Auditorium / Link Zoom"
-                className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:border-blue-500"
-              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -159,61 +245,36 @@ export default function CreateEventPage() {
                 </label>
                 <input
                   type="datetime-local"
-                  name="date"
+                  name="event_datetime"
                   required
-                  value={formData.date}
+                  value={formData.event_datetime}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-300 mb-1">
-                  Batas Pendaftaran
-                </label>
-                <input
-                  type="datetime-local"
-                  name="registration_deadline"
-                  required
-                  value={formData.registration_deadline}
+                <label className="block text-sm font-medium text-slate-300 mb-1">Status Acara</label>
+                <select
+                  name="status"
+                  value={formData.status}
                   onChange={handleChange}
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:border-blue-500"
-                />
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
+                >
+                  <option value="published">Published (Tampilkan ke Peserta)</option>
+                  <option value="draft">Draft (Simpan Sementara)</option>
+                  <option value="ongoing">Ongoing</option>
+                </select>
               </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Status Publikasi</label>
-              <select
-                name="status"
-                value={formData.status}
-                onChange={handleChange}
-                className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:border-blue-500"
-              >
-                <option value="Published">Published (Tampilkan ke Peserta)</option>
-                <option value="Draft">Draft (Simpan Sementara)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Deskripsi Acara</label>
-              <textarea
-                name="description"
-                rows="4"
-                required
-                value={formData.description}
-                onChange={handleChange}
-                placeholder="Jelaskan detail kegiatan, pembicara, atau syarat peserta..."
-                className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:border-blue-500"
-              />
             </div>
 
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium rounded-lg transition-colors cursor-pointer"
+              disabled={isSubmitting || categories.length === 0}
+              className="w-full py-3 mt-2 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-cyan-500 disabled:opacity-50 text-white font-semibold text-sm rounded-xl shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
-              {isSubmitting ? 'Menyimpan...' : 'Simpan & Publikasikan Acara'}
+              <Save className="w-4 h-4" />
+              <span>{isSubmitting ? 'Menyimpan...' : 'Simpan & Publikasikan Acara'}</span>
             </button>
           </form>
         </div>
