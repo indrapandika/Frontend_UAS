@@ -16,7 +16,7 @@ export default function OrganizerEventsPage() {
 
   const fetchEvents = useCallback(async () => {
     try {
-      const res = await api.get('/events');
+      const res = await api.get('/events?manage=1');
       const data = res.data.data || res.data;
       const list = Array.isArray(data) ? data : [];
 
@@ -135,6 +135,12 @@ export default function OrganizerEventsPage() {
                   >
                     <Edit3 className="w-4 h-4" />
                     <span>Edit</span>
+                  </Link>
+
+                  <Link
+                    href={`/organizer/events/${event.event_id}/checkers`}
+                    className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition-colors">
+                    Checker
                   </Link>
 
                   <button

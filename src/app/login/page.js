@@ -18,32 +18,33 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Di dalam komponen:
-const recaptchaRef = useRef(null);
-const [captchaToken, setCaptchaToken] = useState('');
+// const recaptchaRef = useRef(null);
+// const [captchaToken, setCaptchaToken] = useState('');
 
  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
     // Cek CAPTCHA dulu SEBELUM setIsSubmitting(true) agar tombol tidak macet
-    if (!captchaToken) {
-      const msg = 'Silakan centang verifikasi CAPTCHA terlebih dahulu.';
-      setError(msg);
-      showToast(msg, 'error');
-      return;
-    }
+    // if (!captchaToken) {
+    //   const msg = 'Silakan centang verifikasi CAPTCHA terlebih dahulu.';
+    //   setError(msg);
+    //   showToast(msg, 'error');
+    //   return;
+    // }
 
     setIsSubmitting(true);
 
     try {
-      await login(email, password, captchaToken);
+      // await login(email, password, captchaToken);
+      await login(email, password);
       showToast('Selamat datang kembali! Login berhasil.', 'success');
     } catch (err) {
       console.error('Detail Login Error:', err); // Muncul di Inspect -> Console
 
       // Wajib reset karena token reCAPTCHA hanya berlaku 1x pakai
-      recaptchaRef.current?.reset();
-      setCaptchaToken('');
+      // recaptchaRef.current?.reset();
+      // setCaptchaToken('');
 
       const errors = err.response?.data?.errors;
       const msg = errors
@@ -126,13 +127,13 @@ const [captchaToken, setCaptchaToken] = useState('');
             </button>
 
                         <div className="flex justify-center py-1">
-              <ReCAPTCHA
+              {/* <ReCAPTCHA
                 ref={recaptchaRef}
                 sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
                 theme="dark"
                 onChange={(token) => setCaptchaToken(token || '')}
                 onExpired={() => setCaptchaToken('')}
-              />
+              /> */}
             </div>
           </form>
 

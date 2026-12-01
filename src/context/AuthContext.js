@@ -31,6 +31,7 @@ export function AuthProvider({ children }) {
     if (roleId === 1) return 'admin';
     if (roleId === 2) return 'organizer';
     if (roleId === 3) return 'participant';
+    if (roleId === 4) return 'checker';
 
     return 'participant';
   };
@@ -66,14 +67,15 @@ export function AuthProvider({ children }) {
     checkAuth();
   }, []);
 
-  const login = async (email, password, captchaToken) => {
+  // const login = async (email, password, captchaToken) => {
+  const login = async (email, password) => {
     
     // 1. Kirim kredensial ke POST /api/login untuk mendapatkan token
     // const res = await api.post('/login', { email, password });
     const res = await api.post('/login', {
       email,
       password,
-      captcha_token: captchaToken,
+      // captcha_token: captchaToken,
     });
     const token = res.data.token || res.data.access_token || res.data.data?.token;
 
@@ -97,6 +99,7 @@ export function AuthProvider({ children }) {
     const role = getUserRole(userData);
     if (role === 'admin') router.push('/admin/users');
     else if (role === 'organizer') router.push('/organizer/events');
+    else if (role === 'checker') router.push('/checker/events');
     else router.push('/');
   };
 

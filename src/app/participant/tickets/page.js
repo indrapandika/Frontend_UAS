@@ -1,162 +1,168 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { QRCodeSVG } from 'qrcode.react';
 import api from '@/api/axios';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { QRCodeSVG } from 'qrcode.react';
-import { Calendar, User, CheckCircle2, Copy, Ticket, Tag } from 'lucide-react';
+import { Ticket, Calendar, Copy, CheckCircle2, Clock, CreditCard } from 'lucide-react';
 
-export default function MyTicketsPage() {
-  const { user } = useAuth();
+export default function ParticipantTicketsPage() {
   const { showToast } = useToast();
   const [tickets, setTickets] = useState([]);
+  const [pendingPayments, setPendingPayments] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchTickets = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     try {
-      const res = await api.get('/tickets');
-      const data = Array.isArray(res.data) ? res.data : res.data.data || [];
+      const [ticketRes, regRes] = await Promise.all([
+        api.get('/tickets'),
+        api.get('/registrations'),
+      ]);
 
-      const myTickets = user?.user_id
-        ? data.filter(
-            (t) =>
-              Number(t.registration?.user_id) === Number(user.user_id) &&
-              t.registration?.status?.toLowerCase() === 'approved'
-          )
-        : [];
+      const ticketList = Array.isArray(ticketRes.data) ? ticketRes.data : ticketRes.data.data || [];
+      const regList = Array.isArray(regRes.data) ? regRes.data : regRes.data.data || [];
 
-      setTickets(myTickets);
-    } catch (error) {
-      showToast('Gagal memuat tiket digital dari server.', 'error');
+      setTickets(ticketList);
+      setPendingPayments(
+        regList.filter((r) => (r.status || '').toLowerCase() === 'pending_payment')
+      );
+    } catch {
+      showToast('Gagal memuat daftar tiket Anda.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [user, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
-    if (user) fetchTickets();
-  }, [user, fetchTickets]);
+    fetchData();
+  }, [fetchData]);
 
   const handleCopyCode = (code) => {
     navigator.clipboard.writeText(code);
-    showToast(`Kode tiket ${code} berhasil disalin!`, 'info');
+    showToast('Kode tiket berhasil disalin!', 'info');
   };
 
   return (
     <ProtectedRoute allowedRoles={['participant']}>
-      <div className="max-w-5xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">Tiket Digital Saya</h1>
-          <p className="text-slate-400 text-sm">
-            Tunjukkan QR Code boarding pass di bawah ini kepada panitia saat check-in di lokasi acara.
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Tiket Digital Saya</h1>
+          <p className="text-slate-400 text-sm mt-1">
+            Tunjukkan QR Code di bawah ini kepada petugas Checker di pintu masuk acara.
           </p>
         </div>
 
+        {pendingPayments.length > 0 && (
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-sm text-amber-200">
+              <CreditCard className="w-5 h-5 text-amber-400 shrink-0" />
+              <span>
+                Anda memiliki <strong>{pendingPayments.length} pendaftaran</strong> yang menunggu penyelesaian pembayaran Midtrans.
+              </span>
+            </div>
+            <Link
+              href="/participant/registrations"
+              className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-xl text-center shrink-0"
+            >
+              Selesaikan Pembayaran
+            </Link>
+          </div>
+        )}
+
         {loading ? (
-          <div className="text-slate-400 py-12 text-center animate-pulse">Memuat tiket digital...</div>
+          <div className="py-12 text-center text-slate-400 animate-pulse">Memuat tiket Anda...</div>
         ) : tickets.length === 0 ? (
-          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-12 text-center text-slate-400">
-            Belum ada tiket aktif. Tiket akan terbit otomatis setelah pendaftaran Anda disetujui Organizer.
+          <div className="p-10 rounded-2xl bg-slate-900/80 border border-slate-800 text-center space-y-3">
+            <Ticket className="w-10 h-10 text-slate-600 mx-auto" />
+            <p className="text-slate-300 font-semibold">Belum ada tiket QR aktif</p>
+            <p className="text-xs text-slate-500">
+              Tiket otomatis terbit begitu pendaftaran gratis selesai atau pembayaran Midtrans terkonfirmasi lunas.
+            </p>
+            <Link
+              href="/participant/registrations"
+              className="inline-block px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl"
+            >
+              Cek Status Pendaftaran
+            </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {tickets.map((ticket) => {
-              const eventInfo = ticket.registration?.event || {};
-              const code = ticket.ticket_code || ticket.qr_code || `TICKET-${ticket.ticket_id}`;
+              const reg = ticket.registration;
+              const ev = reg?.event;
               const isCheckedIn = Boolean(ticket.attendance);
 
               return (
                 <div
                   key={ticket.ticket_id}
-                  className="relative bg-slate-900/90 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between"
+                  className="bg-slate-900/90 border border-slate-800 rounded-3xl overflow-hidden shadow-xl flex flex-col justify-between"
                 >
-                  {/* Bagian Atas Tiket */}
-                  <div className="bg-gradient-to-r from-blue-600/25 via-blue-500/15 to-cyan-500/20 border-b border-slate-800/80 px-6 py-4 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-blue-400">
-                      <Ticket className="w-4 h-4" />
-                      <span className="text-xs font-bold tracking-widest uppercase">
-                        Digital Boarding Pass
+                  <div className="p-6 bg-gradient-to-br from-blue-950/70 via-slate-900 to-slate-950 border-b border-dashed border-slate-700 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                        {ev?.category?.category_name || 'E-Ticket'}
                       </span>
-                    </div>
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full border ${
-                        isCheckedIn
-                          ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-                          : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {isCheckedIn ? 'Checked In' : 'Approved'}
-                    </span>
-                  </div>
-
-                  {/* Konten Utama & QR Code */}
-                  <div className="p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-6">
-                    <div className="space-y-3.5 flex-1 w-full">
-                      {eventInfo.category?.category_name && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-md bg-blue-500/15 text-blue-400 border border-blue-500/30">
-                          <Tag className="w-3 h-3" />
-                          {eventInfo.category.category_name}
-                        </span>
-                      )}
-
-                      <h2 className="text-xl font-bold text-white leading-snug">
-                        {eventInfo.title || `Acara #${ticket.registration?.event_id}`}
-                      </h2>
-
-                      <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
-                        <div className="text-[11px] uppercase tracking-wider text-slate-500">
-                          Nama Peserta
-                        </div>
-                        <div className="text-sm font-semibold text-slate-100 mt-0.5">
-                          {ticket.registration?.user?.name || user?.name || 'Participant'}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2 text-xs text-slate-300">
-                        <div className="flex items-center gap-2.5">
-                          <Calendar className="w-4 h-4 text-blue-400 shrink-0" />
-                          <span>{eventInfo.event_datetime || '-'}</span>
-                        </div>
-                        <div className="flex items-center gap-2.5">
-                          <User className="w-4 h-4 text-blue-400 shrink-0" />
-                          <span>Penyelenggara: {eventInfo.organizer?.name || '-'}</span>
-                        </div>
-                        {isCheckedIn && ticket.attendance?.checked_in_at && (
-                          <div className="text-blue-300 text-[11px] pt-1">
-                            Waktu Check-in: {ticket.attendance.checked_in_at}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Bingkai QR Code */}
-                    <div className="flex flex-col items-center bg-white p-3.5 rounded-2xl shadow-lg shrink-0">
-                      <QRCodeSVG value={code} size={115} />
-                      <span className="mt-2 text-[11px] font-mono font-extrabold text-slate-900 tracking-wider">
-                        {code}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Footer Boarding Pass */}
-                  <div className="relative flex items-center justify-between px-6 py-3.5 bg-slate-950/90 border-t border-dashed border-slate-700/80">
-                    <div className="w-5 h-5 rounded-full bg-slate-950 border-r border-slate-800 -ml-8.5" />
-                    <div className="flex items-center justify-between w-full text-xs">
-                      <span className="text-slate-400">
-                        Kode: <strong className="font-mono text-blue-400">{code}</strong>
-                      </span>
-                      <button
-                        onClick={() => handleCopyCode(code)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg ${
+                          isCheckedIn
+                            ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                            : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                        }`}
                       >
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Salin Kode</span>
-                      </button>
+                        {isCheckedIn ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Checked In</span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Tiket Aktif</span>
+                          </>
+                        )}
+                      </span>
                     </div>
-                    <div className="w-5 h-5 rounded-full bg-slate-950 border-l border-slate-800 -mr-8.5" />
+
+                    <h2 className="text-xl font-extrabold text-white">
+                      {ev?.title || `Acara #${reg?.event_id}`}
+                    </h2>
+
+                    <div className="text-xs text-slate-400 flex items-center gap-2">
+                      <Calendar className="w-4 h-4 text-blue-400" />
+                      <span>{ev?.event_datetime || '-'}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-6 flex flex-col items-center text-center space-y-4">
+                    <div className="p-4 bg-white rounded-2xl shadow-inner">
+                      <QRCodeSVG value={ticket.ticket_code} size={168} level="M" />
+                    </div>
+
+                    <div className="w-full space-y-1.5">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-500">
+                        Kode Tiket
+                      </div>
+                      <div className="flex items-center justify-center gap-2">
+                        <code className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-cyan-300 font-mono text-xs font-bold">
+                          {ticket.ticket_code}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCode(ticket.ticket_code)}
+                          className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                          title="Salin kode tiket"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="w-full pt-3 border-t border-slate-800 flex justify-between text-xs text-slate-400">
+                      <span>Peserta: <strong className="text-white">{reg?.user?.name || '-'}</strong></span>
+                      <span>{reg?.transaction?.presale_name || 'Reguler'}</span>
+                    </div>
                   </div>
                 </div>
               );

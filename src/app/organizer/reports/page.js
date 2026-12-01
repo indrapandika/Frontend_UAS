@@ -71,7 +71,7 @@ export default function OrganizerReportsPage() {
 
     const eventIdNum = Number(selectedEventId);
     const eventRegs = registrations.filter((r) => Number(r.event_id) === eventIdNum);
-    const approved = eventRegs.filter((r) => r.status?.toLowerCase() === 'approved').length;
+    const approved = eventRegs.filter((r) => ['approved', 'paid'].includes((r.status || '').toLowerCase())).length;
 
     const eventAtts = attendances.filter(
       (a) => Number(a.ticket?.registration?.event_id) === eventIdNum

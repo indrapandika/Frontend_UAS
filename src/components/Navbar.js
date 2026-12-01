@@ -73,6 +73,15 @@ export default function Navbar() {
               </Link>
             </>
           )}
+
+          {role === 'checker' && (
+            <Link
+              href="/checker/events"
+              className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+            >
+              Tugas Check-in
+            </Link>
+          )}
         </div>
 
         {/* Info Profil & Tombol Auth */}

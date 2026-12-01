@@ -112,6 +112,8 @@ export default function HomePage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredEvents.map((event) => {
+            const soldTickets = Number(event.tickets_sold ?? event.registrations_count ?? 0);
+            const remainingSeats = Math.max(0, Number(event.quota || 0) - soldTickets);
             const eventId = event.event_id;
             const registered = event.registrations_count || 0;
             const quota = Number(event.quota) || 0;
@@ -151,7 +153,7 @@ export default function HomePage() {
                           : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                       }`}
                     >
-                      {isFull ? 'Kuota Penuh' : `Sisa ${sisaKuota} Kursi`}
+                      {remainingSeats > 0 ? `Sisa ${remainingSeats} Kursi` : 'Penuh'}
                     </span>
                   </div>
 
@@ -193,9 +195,16 @@ export default function HomePage() {
                   </div>
                 </div>
 
+                <div className="text-sm font-bold text-emerald-400">
+                  {Number(event.effective_price ?? event.price) > 0
+                    ? `Rp ${Number(event.effective_price ?? event.price).toLocaleString('id-ID')}`
+                    : 'Gratis'}
+                </div>
+
                 <div className="px-6 py-4 bg-slate-950/60 border-t border-slate-800/80">
                   <Link
-                    href={`/events/${eventId}`}
+                    href={`/events/${event.slug || event.event_id}`}
+                    // href={`/events/${eventId}`}
                     className="w-full py-2.5 bg-slate-800 hover:bg-blue-600 text-white text-sm font-medium rounded-xl flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <span>Lihat Detail Acara</span>
